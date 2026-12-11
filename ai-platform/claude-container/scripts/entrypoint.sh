@@ -98,6 +98,10 @@ node -e '
     const providers = config.provider ?? (config.provider = {});
     if (!providers[name]) { providers[name] = provider; changed = true; }
   }
+  for (const rules of skel.instructions ?? []) {
+    const instructions = config.instructions ?? (config.instructions = []);
+    if (!instructions.includes(rules)) { instructions.push(rules); changed = true; }
+  }
   if (changed) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(config, null, 2));
@@ -110,6 +114,23 @@ if [ ! -f /home/claude/.gemini/settings.json ]; then
   mkdir -p /home/claude/.gemini
   cp /etc/skel-gemini-settings.json /home/claude/.gemini/settings.json 2>/dev/null || true
 fi
+
+# Общие положения (agent-instructions/AGENTS.md) are the user-level instructions of
+# every agent in every project. Each CLI looks for them in its own home, and those
+# homes are volumes, so the links are made here. opencode gets the file through
+# `instructions` in opencode.json instead: its AGENTS.md slot is taken by a plugin.
+# A real file someone wrote by hand is left alone.
+GLOBAL_RULES=/etc/agent-instructions/AGENTS.md
+link_rules() {
+  if [ -L "$1" ] || [ ! -e "$1" ]; then ln -sfn "$2" "$1"; fi
+}
+link_rules "$CONFIG_DIR/CLAUDE.md" "$GLOBAL_RULES"
+# Every Claude account is its own config dir; each points at the root's link.
+for profile in "$CONFIG_DIR"/platform-tokens/*/; do
+  [ -d "$profile" ] && link_rules "${profile}CLAUDE.md" "$CONFIG_DIR/CLAUDE.md"
+done
+link_rules "$CODEX_HOME/AGENTS.md" "$GLOBAL_RULES"
+link_rules /home/claude/.gemini/GEMINI.md "$GLOBAL_RULES"
 
 echo "Claude Code container ready"
 echo "Projects are in /workspace"

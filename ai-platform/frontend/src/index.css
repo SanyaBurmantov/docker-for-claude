@@ -3155,3 +3155,17 @@ body:has(.drawer-open) .drawer-tab:not(.drawer-tab-open) {
   border: 1px solid var(--line);
   cursor: pointer;
 }
+
+/* ============ GENERAL RULES (Общие положения) ============ */
+
+.agent-rules-hint {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.agent-rules-text {
+  min-height: 50vh;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}

@@ -164,6 +164,15 @@ export function saveFileContent(id: string, path: string, content: string): Prom
   })
 }
 
+/** Общие положения: one instructions file shared by every agent and project. */
+export async function fetchAgentInstructions(): Promise<string> {
+  return (await request<{ content: string }>('/api/agent-instructions')).content
+}
+
+export function saveAgentInstructions(content: string): Promise<void> {
+  return request<void>('/api/agent-instructions', { method: 'PUT', body: JSON.stringify({ content }) })
+}
+
 /** Checklists live in the project root so Claude can read and edit them too. */
 export const TASKS_FILE = 'TASKS.md'
 export const FIXES_FILE = 'FIXES.md'

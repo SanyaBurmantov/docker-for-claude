@@ -18,6 +18,7 @@ import screenshotsRouter from './routes/screenshots';
 import chatRouter from './routes/chat';
 import voiceRouter from './routes/voice';
 import paneRouter from './routes/pane';
+import agentInstructionsRouter from './routes/agentInstructions';
 import { handleEventsWebSocket } from './routes/events';
 import { claudeEvents } from './services/claudeEvents';
 
@@ -42,6 +43,7 @@ app.use('/api/gemini', geminiRouter);
 app.use('/api/pane', paneRouter);
 app.use('/api/claude/chat', chatRouter);
 app.use('/api/voice', voiceRouter);
+app.use('/api/agent-instructions', agentInstructionsRouter);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
