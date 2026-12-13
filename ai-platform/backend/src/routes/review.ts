@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { isValidProjectName } from '../services/projectService';
 import { workingDiff } from '../services/gitService';
 import { READ_ONLY_TOOLS } from '../services/claudeQuery';
-import { parseAiProvider, runEngineWithFallback } from '../services/providerFallback';
+import { AI_PROVIDERS, parseAiProvider, runEngineWithFallback } from '../services/providerFallback';
 import { openSse } from '../services/sse';
 
 const router = Router({ mergeParams: true });
@@ -38,7 +38,7 @@ router.post('/', async (req: Request<{ id: string }>, res: Response) => {
 
   const provider = parseAiProvider(req.body?.provider);
   if (!provider) {
-    res.status(400).json({ error: 'provider must be claude, opencode, codex or gemini' });
+    res.status(400).json({ error: `provider must be one of: ${AI_PROVIDERS.join(', ')}` });
     return;
   }
 
@@ -78,7 +78,11 @@ router.post('/', async (req: Request<{ id: string }>, res: Response) => {
       prompt,
       systemPrompt: SYSTEM_PROMPT,
       preferred: provider,
-      models: { claude: MODEL, codex: process.env.CODEX_REVIEW_MODEL || '' },
+      models: {
+        claude: MODEL,
+        codex: process.env.CODEX_REVIEW_MODEL || '',
+        antigravity: process.env.ANTIGRAVITY_REVIEW_MODEL || '',
+      },
       timeoutMs: TIMEOUT_MS,
       allowedTools: READ_ONLY_TOOLS,
       readOnly: true,

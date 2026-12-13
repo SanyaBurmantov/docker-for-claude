@@ -3,7 +3,7 @@ import { execInContainer } from '../services/dockerService';
 import { isValidProjectName } from '../services/projectService';
 import { workingDiff } from '../services/gitService';
 import { NO_TOOLS } from '../services/claudeQuery';
-import { parseAiProvider, runEngineWithFallback } from '../services/providerFallback';
+import { AI_PROVIDERS, parseAiProvider, runEngineWithFallback } from '../services/providerFallback';
 import { openSse } from '../services/sse';
 
 const router = Router({ mergeParams: true });
@@ -176,7 +176,7 @@ router.get('/daylog', async (req: Request<{ id: string }>, res: Response) => {
   const project = req.params.id;
   const provider = parseAiProvider(req.query.provider);
   if (!provider) {
-    res.status(400).json({ error: 'provider must be claude, opencode, codex or gemini' });
+    res.status(400).json({ error: `provider must be one of: ${AI_PROVIDERS.join(', ')}` });
     return;
   }
   let commits: string;

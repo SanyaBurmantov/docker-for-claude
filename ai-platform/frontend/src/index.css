@@ -18,6 +18,7 @@
   --red: #ff3b5c;
   --brass: #e8b04b;        /* the steampunk in the machine */
   --brass-dim: #a97e35;
+  --violet: #9d6bff;       /* fifth provider accent: the four neons above were taken */
 
   /* Text */
   --text: #d5e5f5;
@@ -1414,6 +1415,12 @@ button.nav-link {
 .ai-picker-option[data-provider='gemini'] {
   --provider-accent: var(--magenta);
   --provider-rgb: 255, 46, 196;
+}
+
+.ai-picker[data-provider='antigravity'],
+.ai-picker-option[data-provider='antigravity'] {
+  --provider-accent: var(--violet);
+  --provider-rgb: 157, 107, 255;
 }
 
 .ai-picker {

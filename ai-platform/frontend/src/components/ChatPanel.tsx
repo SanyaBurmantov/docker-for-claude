@@ -26,6 +26,7 @@ const ENGINES: { id: ChatEngine; label: string }[] = [
   { id: 'gemini', label: 'Gemini' },
   { id: 'claude', label: 'Claude' },
   { id: 'codex', label: 'GPT' },
+  { id: 'antigravity', label: 'Antigravity' },
 ]
 
 /**

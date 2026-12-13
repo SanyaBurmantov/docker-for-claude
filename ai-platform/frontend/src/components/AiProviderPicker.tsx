@@ -21,6 +21,7 @@ export const AI_PROVIDER_PRESENTATION: Record<AiProvider, ProviderPresentation> 
   opencode: { label: 'OpenCode', maker: 'Open source', glyph: 'OC' },
   codex: { label: 'Codex', maker: 'OpenAI', glyph: 'CX' },
   gemini: { label: 'Gemini', maker: 'Google', glyph: 'GM' },
+  antigravity: { label: 'Antigravity', maker: 'Google', glyph: 'AG' },
 }
 
 /**

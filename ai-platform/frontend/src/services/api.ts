@@ -29,10 +29,10 @@ export interface ClaudeEvent {
   project: string
 }
 
-export type AgentId = 'claude' | 'opencode' | 'codex' | 'gemini'
+export type AgentId = 'claude' | 'opencode' | 'codex' | 'gemini' | 'antigravity'
 export type AiProvider = AgentId
 
-const AGENT_IDS: readonly AgentId[] = ['claude', 'opencode', 'codex', 'gemini']
+const AGENT_IDS: readonly AgentId[] = ['claude', 'opencode', 'codex', 'gemini', 'antigravity']
 
 export function isAgentId(value: unknown): value is AgentId {
   return typeof value === 'string' && (AGENT_IDS as readonly string[]).includes(value)

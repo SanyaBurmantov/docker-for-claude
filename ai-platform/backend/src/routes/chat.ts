@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { isValidProjectName } from '../services/projectService';
 import { READ_ONLY_TOOLS, NO_TOOLS } from '../services/claudeQuery';
-import { parseAiProvider, runEngineWithFallback } from '../services/providerFallback';
+import { AI_PROVIDERS, parseAiProvider, runEngineWithFallback } from '../services/providerFallback';
 import { openSse } from '../services/sse';
 
 /**
@@ -16,6 +16,7 @@ const DEFAULT_MODEL = process.env.CHAT_MODEL || 'opus';
 const CLAUDE_MODELS = ['opus', 'sonnet', 'haiku'];
 // Codex takes its model from `codex-config.toml`; an empty string means "the default there".
 const CODEX_MODEL = process.env.CODEX_CHAT_MODEL || '';
+const ANTIGRAVITY_MODEL = process.env.ANTIGRAVITY_CHAT_MODEL || '';
 // Reading files before answering takes review-sized time, not explain-sized.
 const TIMEOUT_MS = Number(process.env.CHAT_TIMEOUT_MS || 300_000);
 
@@ -81,7 +82,7 @@ router.post('/', (req: Request<{ id?: string }>, res: Response) => {
 
   const provider = parseAiProvider(engine);
   if (!provider) {
-    res.status(400).json({ error: 'engine must be claude, opencode, codex or gemini' });
+    res.status(400).json({ error: `engine must be one of: ${AI_PROVIDERS.join(', ')}` });
     return;
   }
   const keepsSession = provider === 'claude';
@@ -98,6 +99,7 @@ router.post('/', (req: Request<{ id?: string }>, res: Response) => {
       models: {
         claude: model && CLAUDE_MODELS.includes(model) ? model : DEFAULT_MODEL,
         codex: CODEX_MODEL,
+        antigravity: ANTIGRAVITY_MODEL,
       },
       timeoutMs: TIMEOUT_MS,
       ...(project ? { allowedTools: READ_ONLY_TOOLS } : { disallowedTools: NO_TOOLS }),

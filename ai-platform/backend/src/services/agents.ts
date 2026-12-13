@@ -3,7 +3,7 @@
  *
  * All of them are interactive CLIs that own the terminal, so the platform only
  * decides which binary to launch — the model is picked inside the agent itself
- * (`/model` in Claude Code and Codex, `/models` in opencode).
+ * (`/model` in Claude Code, Codex and Antigravity, `/models` in opencode).
  */
 export interface AgentSpec {
   bin: string;
@@ -72,6 +72,21 @@ export const AGENTS = {
     // `-p` would answer and exit; `-i` opens the TUI with the task already sent.
     promptFlag: '-i',
     versionCmd: 'gemini --version',
+    sessionIdFlag: null,
+    resumeFlag: null,
+  },
+  antigravity: {
+    bin: 'agy',
+    label: 'Antigravity',
+    // The only agent besides Claude Code with a real resume: `-c` reopens the last
+    // conversation in this directory. `--conversation <id>` reopens a named one, but
+    // there is no flag to *assign* an id to a fresh conversation, so the platform
+    // cannot record the one it started — same limitation as Codex, hence the nulls below.
+    continueFlag: '--continue',
+    supportsPrompt: true,
+    // `-p` would answer and exit; `-i` opens the TUI with the task already sent.
+    promptFlag: '-i',
+    versionCmd: 'agy --version',
     sessionIdFlag: null,
     resumeFlag: null,
   },

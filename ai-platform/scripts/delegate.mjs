@@ -5,19 +5,34 @@
 //   node scripts/delegate.mjs <project> dashscope "<промпт|->"
 //   node scripts/delegate.mjs <project> opencode:<provider/model> "<промпт|->"
 //   node scripts/delegate.mjs <project> codex[:<model>] "<промпт|->"
+//   node scripts/delegate.mjs <project> agy[:<model>] "<промпт|->"
 //   node scripts/delegate.mjs <project> gemini "<промпт|->" [model]
 //
-// hy3 / dashscope / opencode:* / codex — tool-capable: правят файлы и гоняют Bash внутри контейнера
+// hy3 / dashscope / opencode:* / codex / agy — tool-capable: правят файлы и гоняют Bash внутри контейнера
 // ai-claude, в /workspace/<project>. gemini — чистый текст-в/текст-из через бэкенд
 // платформы (/api/gemini/chat), файлов не видит.
 //
 // Промпт «-» читается из stdin — удобно передавать большое ТЗ файлом.
-// Запускать на хосте. env: CLAUDE_CONTAINER (деф. ai-claude), CONTAINER_USER (деф. claude),
-// AI_PLATFORM_URL (деф. http://localhost:9900), DELEGATE_TIMEOUT_S (деф. 480).
+//
+// Работает и с хоста, и изнутри ai-claude — там, где его запускает сам агент платформы,
+// чтобы скинуть механику Codex'у (по подписке ChatGPT) или дешёвой модели. Изнутри
+// обёртка `docker exec` не используется: сокет докера смонтирован только в backend, а
+// сами CLI и так лежат в том же контейнере. Исключение — цель gemini: она ходит в
+// бэкенд по HTTP, а он в другой docker-сети (app-net против proxy-net у агента), так
+// что изнутри недостижим. Нужен дешёвый текст прямо в контейнере — там есть `gemini -p`.
+//
+// env: CLAUDE_CONTAINER (деф. ai-claude), CONTAINER_USER (деф. claude),
+// AI_PLATFORM_URL (деф. http://localhost:9900), DELEGATE_TIMEOUT_S (деф. 480),
+// DELEGATE_IN_CONTAINER (1/0 — переопределить автоопределение).
 
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
 const CONTAINER = process.env.CLAUDE_CONTAINER || 'ai-claude';
+/** Внутри контейнера docker недоступен, зато нужный CLI — прямо здесь. */
+const IN_CONTAINER = process.env.DELEGATE_IN_CONTAINER
+  ? process.env.DELEGATE_IN_CONTAINER !== '0'
+  : existsSync('/.dockerenv');
 const BASE_URL = process.env.AI_PLATFORM_URL || 'http://localhost:9900';
 const TIMEOUT_MS = Number(process.env.DELEGATE_TIMEOUT_S || 480) * 1000;
 
@@ -29,6 +44,7 @@ function usage() {
     '  node scripts/delegate.mjs <project> dashscope "<промпт|->"',
     '  node scripts/delegate.mjs <project> opencode:<provider/model> "<промпт|->"',
     '  node scripts/delegate.mjs <project> codex[:<model>] "<промпт|->"',
+    '  node scripts/delegate.mjs <project> agy[:<model>] "<промпт|->"',
     '  node scripts/delegate.mjs <project> gemini "<промпт|->" [model]',
     ].join('\n')
   );
@@ -42,21 +58,27 @@ async function readStdin() {
 }
 
 /** Те же вызовы, что runOpencode/runCodex в backend/src/services/engines.ts, но с
- *  обычным текстовым выводом вместо json: потребитель здесь — человек или Claude Code. */
+ *  обычным текстовым выводом вместо json: потребитель здесь — человек или Claude Code.
+ *  Снаружи команда едет через `docker exec`, изнутри — запускается как есть; локаль и
+ *  рабочая папка в обоих случаях те же, поэтому поведение не зависит от места запуска. */
 function runAgent(project, bin, args) {
-  const child = spawn(
-    'docker',
-    [
-      'exec',
-      '-u', process.env.CONTAINER_USER || 'claude',
-      '-e', 'LANG=C.UTF-8',
-      '-e', 'LC_ALL=C.UTF-8',
-      '-w', `/workspace/${project}`,
-      CONTAINER,
-      bin, ...args,
-    ],
-    { stdio: ['ignore', 'inherit', 'inherit'] }
-  );
+  const cwd = `/workspace/${project}`;
+  const stdio = ['ignore', 'inherit', 'inherit'];
+  const child = IN_CONTAINER
+    ? spawn(bin, args, { stdio, cwd, env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' } })
+    : spawn(
+        'docker',
+        [
+          'exec',
+          '-u', process.env.CONTAINER_USER || 'claude',
+          '-e', 'LANG=C.UTF-8',
+          '-e', 'LC_ALL=C.UTF-8',
+          '-w', cwd,
+          CONTAINER,
+          bin, ...args,
+        ],
+        { stdio }
+      );
   const timer = setTimeout(() => {
     child.kill('SIGKILL');
     console.error(`\n${bin} не ответил за ${TIMEOUT_MS / 1000}с`);
@@ -64,7 +86,11 @@ function runAgent(project, bin, args) {
   }, TIMEOUT_MS);
   child.on('error', (err) => {
     clearTimeout(timer);
-    console.error(`Не удалось запустить docker exec: ${err.message}`);
+    console.error(
+      IN_CONTAINER
+        ? `Не удалось запустить ${bin}: ${err.message}`
+        : `Не удалось запустить docker exec: ${err.message}`
+    );
     process.exitCode = 1;
   });
   child.on('close', (code) => {
@@ -86,6 +112,16 @@ const runCodex = (project, prompt, model) =>
     prompt,
   ]);
 
+// `-p` печатает ответ и выходит. Аппрувы пропускаются по той же причине, что у codex.
+// Формат текстовый, а не json: здесь ответ читает человек (см. runAgent выше).
+const runAgy = (project, prompt, model) =>
+  runAgent(project, 'agy', [
+    '-p',
+    prompt,
+    '--dangerously-skip-permissions',
+    ...(model ? ['--model', model] : []),
+  ]);
+
 /** SSE-кадры бэкенда {text|error|done} — тот же формат, что читает consumeTextStream на фронте. */
 async function runGemini(prompt, model) {
   const body = { messages: [{ role: 'user', text: prompt }], ...(model ? { model } : {}) };
@@ -99,6 +135,9 @@ async function runGemini(prompt, model) {
     });
   } catch (err) {
     console.error(`Бэкенд платформы недоступен (${BASE_URL}): ${err.message}`);
+    if (IN_CONTAINER) {
+      console.error('Изнутри контейнера бэкенд в другой docker-сети. Дешёвый текст тут — `gemini -p "…"`.');
+    }
     process.exit(1);
   }
   if (!res.ok || !res.body) {
@@ -152,4 +191,8 @@ else if (engine.startsWith('opencode:') && engine.length > 'opencode:'.length)
 else if (engine === 'codex') runCodex(project, prompt, null);
 else if (engine.startsWith('codex:') && engine.length > 'codex:'.length)
   runCodex(project, prompt, engine.slice('codex:'.length));
+// Без «:model» agy берёт модель, которую даёт план аккаунта по умолчанию.
+else if (engine === 'agy') runAgy(project, prompt, null);
+else if (engine.startsWith('agy:') && engine.length > 'agy:'.length)
+  runAgy(project, prompt, engine.slice('agy:'.length));
 else usage();

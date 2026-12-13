@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { isValidProjectName } from '../services/projectService';
 import { workingDiff } from '../services/gitService';
 import { NO_TOOLS } from '../services/claudeQuery';
-import { parseAiProvider, runEngineWithFallback } from '../services/providerFallback';
+import { AI_PROVIDERS, parseAiProvider, runEngineWithFallback } from '../services/providerFallback';
 
 const router = Router({ mergeParams: true });
 
@@ -47,7 +47,7 @@ router.post('/', async (req: Request<{ id: string }>, res: Response) => {
 
   const provider = parseAiProvider(req.body?.provider);
   if (!provider) {
-    res.status(400).json({ error: 'provider must be claude, opencode, codex or gemini' });
+    res.status(400).json({ error: `provider must be one of: ${AI_PROVIDERS.join(', ')}` });
     return;
   }
 
@@ -85,7 +85,11 @@ router.post('/', async (req: Request<{ id: string }>, res: Response) => {
       prompt,
       systemPrompt: SYSTEM_PROMPT,
       preferred: provider,
-      models: { claude: MODEL, codex: process.env.CODEX_COMMIT_MESSAGE_MODEL || '' },
+      models: {
+        claude: MODEL,
+        codex: process.env.CODEX_COMMIT_MESSAGE_MODEL || '',
+        antigravity: process.env.ANTIGRAVITY_COMMIT_MESSAGE_MODEL || '',
+      },
       timeoutMs: TIMEOUT_MS,
       // The diff carries everything the message needs; reading files only slows it down.
       disallowedTools: NO_TOOLS,

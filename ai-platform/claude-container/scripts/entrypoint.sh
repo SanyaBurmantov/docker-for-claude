@@ -111,6 +111,34 @@ if [ ! -f /home/claude/.gemini/settings.json ]; then
   cp /etc/skel-gemini-settings.json /home/claude/.gemini/settings.json 2>/dev/null || true
 fi
 
+# Antigravity CLI settings live inside the same volume, one level down. Seeded the
+# same way, and only when absent, so a hand-edited file is never overwritten.
+if [ ! -f /home/claude/.gemini/antigravity-cli/settings.json ]; then
+  mkdir -p /home/claude/.gemini/antigravity-cli
+  cp /etc/skel-antigravity-settings.json /home/claude/.gemini/antigravity-cli/settings.json 2>/dev/null || true
+fi
+
+# Antigravity stores its account token in the OS keyring, not in a config file, and
+# on Linux that means secret-service over D-Bus. In a container neither runs, so a
+# login fails with "failed to retrieve token: secret keyring is locked". Starting a
+# session bus on the fixed address the image exports (DBUS_SESSION_BUS_ADDRESS) is
+# what makes `docker exec` sessions find it too: exec inherits the image environment,
+# never this script's, so a dbus-launch address picked at random would be invisible
+# to the very shells that run `agy`. The keyring is unlocked with the same throwaway
+# password as the unix user — the container itself is the trust boundary here, and
+# the alternative is no persisted login at all.
+# All of it is best-effort: a failure here must not stop the other four agents.
+if command -v dbus-daemon >/dev/null 2>&1; then
+  if [ ! -S "${DBUS_SESSION_BUS_ADDRESS#unix:path=}" ]; then
+    dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --nofork --nopidfile &
+    sleep 1
+  fi
+  if command -v gnome-keyring-daemon >/dev/null 2>&1; then
+    mkdir -p /home/claude/.local/share/keyrings
+    echo -n 'claude' | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1 || true
+  fi
+fi
+
 echo "Claude Code container ready"
 echo "Projects are in /workspace"
 echo "Run: claude"

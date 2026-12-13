@@ -1,6 +1,6 @@
 # ai-platform
 
-Локальная Docker-based Claude Code IDE: веб-интерфейс для работы с проектами через AI-агентов (Claude Code / opencode / Codex / Gemini), изолированных в контейнерах за прокси. Backend (Express+TS) управляет контейнерами, git, терминалом; frontend (React+Vite) — дашборд, терминал, diff, файлы.
+Локальная Docker-based Claude Code IDE: веб-интерфейс для работы с проектами через AI-агентов (Claude Code / opencode / Codex / Gemini / Antigravity), изолированных в контейнерах за прокси. Backend (Express+TS) управляет контейнерами, git, терминалом; frontend (React+Vite) — дашборд, терминал, diff, файлы.
 
 ## Команды
 
@@ -22,23 +22,24 @@ docker compose -f docker-compose.dev.yml up -d
 
 ## Архитектура (backend/src)
 
-- `index.ts` — Express + WS. Роуты монтируются под `/api/projects/:id/<feature>` и `/api/{system,gemini}`; WS — `/ws/terminal/:id`, `/ws/events`.
+- `index.ts` — Express + WS. Роуты монтируются под `/api/projects/:id/<feature>` и `/api/{system,gemini,antigravity}`; WS — `/ws/terminal/:id`, `/ws/events`.
 - `services/` — вся логика:
   - `claudeQuery.ts` → **`streamClaude`**: `claude -p --output-format stream-json` в контейнере, с tool-политикой (`READ_ONLY_TOOLS` / `disallowedTools`), моделью, таймаутом, cancel. Движок всех одноразовых LLM-запросов.
   - `dockerService.ts` → `execInContainer` / `execInContainerSync`, `tmuxSessionName`, `EXEC_USER_ARGS`, `UTF8_EXEC_ENV`, `pasteIntoSession` (base64→tmux buffer→`paste-buffer`, без Enter; им пользуются `screenshots/attach` и `session/paste`).
   - `metadataService.ts` — персистентность в `/data` (атомарный tmp→rename, сериализованная очередь записей, кеш опережается только после успешной записи). **Образец для любого нового стора.**
   - `sse.ts` → `openSse` (frames `{text|error|done}`).
   - `paneTarget.ts` → `paneTarget(sessionId)` — единственное место, где id терминала (`<агент>-<проект>`, `shell-<проект>`) превращается в tmux-сессию и рабочую папку. Им пользуются и WS терминала, и `routes/pane.ts`. Отдельный случай — `claude-login-<id>`: окно входа в новый аккаунт, не привязанное к проекту.
-  - `agents.ts` — реестр агентов (claude/opencode/codex/gemini) для интерактивных tmux-сессий, `AGENT_IDS` — их порядок. У gemini задача уезжает флагом (`promptFlag`), а `continueFlag` пустой — resume у него нет, поэтому кнопка не показывается.
+  - `agents.ts` — реестр агентов (claude/opencode/codex/gemini/antigravity) для интерактивных tmux-сессий, `AGENT_IDS` — их порядок. У gemini и antigravity задача уезжает флагом (`promptFlag`); у gemini `continueFlag` пустой — resume у него нет, поэтому кнопка не показывается, а у antigravity `--continue` есть.
   - `screenshotService.ts` — хранилище скриншотов на томе `screenshots`. Бэкенд пишет в `/data/screenshots/<project>/`, агент видит тот же том read-only как `/screenshots/<project>/` — **путь для промпта отдаёт только `agentPathOf`**, руками не собирать.
   - `claudeTokens.ts` — аккаунты Claude: профили в `~/.claude/platform-tokens/<id>/` (свои credentials, общая история через симлинки) и лаунчер `platform-claude.sh`, которым запускается **любой** claude — и tmux-сессия, и `claude -p`. Вся работа с файлами профилей идёт одним node-скриптом внутри контейнера (`storage()`), он же автосохраняет логины. **Выбор аккаунта наследуется:** проект без своего берёт глобальный (`selectedToken`), поэтому глобальное переключение перезапускает сессии всех таких проектов. Лаунчер по пути запроса не переписывается — `ensureLauncher()` делает это один раз за процесс.
   - `gitService.ts`, `projectService.ts`, `claudeEvents.ts`.
-  - `engines.ts` → `runEngine` — единый интерфейс к claude/opencode/codex/gemini; `project` опционален (без него cwd `/workspace`), у codex `readOnly` включает `-s read-only` (approval уже задан в `codex-config.toml`; глобальный `-a` нельзя ставить после `codex exec`).
-  - `providerFallback.ts` → выбор Claude/OpenCode/Codex/Gemini для одноразовых запросов и fallback вперёд по цепочке Claude → Codex → Gemini → бесплатные модели OpenCode (`OPENCODE_FREE_MODELS`, по умолчанию `opencode/hy3-free`). Явный выбор OpenCode сразу использует его бесплатные модели; выбор Codex/Gemini никогда не откатывается назад к Claude.
+  - `engines.ts` → `runEngine` — единый интерфейс к claude/opencode/codex/gemini/antigravity; `project` опционален (без него cwd `/workspace`), у codex `readOnly` включает `-s read-only` (approval уже задан в `codex-config.toml`; глобальный `-a` нельзя ставить после `codex exec`). У **antigravity** (`agy -p --output-format json`) разрешения устроены наоборот: в headless-режиме он ничего не спрашивает, а молча «мягко отказывает» — поэтому для `readOnly` флаг не передаётся вовсе (это и есть нужное поведение), а для полного доступа идёт `--dangerously-skip-permissions` по той же логике, что у codex: песочница здесь сам контейнер. Ответ берётся из поля `response` одного JSON-конверта (`extractAgyText`) — `stream-json` у него тоже есть, но форма событий не задокументирована.
+  - `providerFallback.ts` → выбор Claude/OpenCode/Codex/Antigravity/Gemini для одноразовых запросов и fallback вперёд по цепочке Claude → Codex → Antigravity → Gemini → бесплатные модели OpenCode (`OPENCODE_FREE_MODELS`, по умолчанию `opencode/hy3-free`). Antigravity стоит выше голого Gemini, потому что отвечает с инструментами и по квоте самого плана. Явный выбор OpenCode сразу использует его бесплатные модели; выбор Codex/Antigravity/Gemini никогда не откатывается назад к Claude. Список имён для сообщений об ошибке берётся из `AI_PROVIDERS`, руками в роутах не дублируется.
 - `routes/` — тонкие обёртки над сервисами. **`review.ts` и `explain.ts` — эталонные паттерны** одноразового LLM-запроса со стримом в SSE.
   - `voice.ts` — `POST /api/voice/transcribe` (обычная диктовка) и `/assist` (одним мультимодальным запросом расшифровывает сегмент разговора и предлагает короткий английский ответ). Аудио и контекст — данные, не инструкции.
   - `sessions.ts` — `/api/projects/:id/session/{start,stop,status,paste}`. **Сессия — это пара «проект + агент»:** tmux зовётся `<агент>-<проект>` (у claude имя историческое, поэтому старые сессии живы), так что агенты работают одновременно и останавливаются по отдельности. `status` отвечает сразу про всех — страница рисует по вкладке на каждого. `stop`/`paste` требуют агента; без него подразумевается claude, как было до вкладок.
   - `pane.ts` — `/api/pane/:sessionId/{scroll,capture}`. **Прокрутка терминала возможна только на стороне контейнера:** всё крутится внутри tmux, а он рисует на альтернативном экране, где у xterm скроллбэка нет вообще (его `scrollToTop`/дамп буфера видят только текущий экран). Обычная сессия листается copy-mode'ом tmux; если во вкладке полноэкранный TUI (`#{alternate_on}` = 1), истории нет и у tmux — туда просто уходят PageUp/PageDown, и листает уже само приложение.
+  - `antigravity.ts` — `GET /api/antigravity/status`: установлен ли `agy`, какие модели он отдаёт (`agy models`) и остаток квоты (`agy usage --json`), с кешем на минуту. **Список моделей принципиально не константа** (в отличие от `routes/gemini.ts`): набор зависит от плана Google-аккаунта и меняется, когда подписка истекает.
   - `chat.ts` — свободный чат, смонтирован дважды: `/api/claude/chat` (без проекта и без инструментов) и `/api/projects/:id/chat` (cwd проекта, `READ_ONLY_TOOLS`). Claude помнит разговор своей сессией (`sessionId` + `resume`), stateless fallback-провайдерам транскрипт пересылается целиком.
 
 ## Frontend (frontend/src)
@@ -47,7 +48,7 @@ docker compose -f docker-compose.dev.yml up -d
 - `components/Drawer.tsx` — **общая оболочка любой выдвижной панели**: таб на краю экрана, скрим, шапка с заголовком и крестиком, hotkey и Escape. Сторона — проп `side`, акцент и слот таба — класс `drawer-<id>`. Новую панель начинать отсюда.
 - `hooks/useChat.ts` → `useChat(sender)` — разговор чат-панели: история, ввод, стрим одного ответа, отмена. Куда идёт запрос, знает только `sender`.
 - `components/ChatDrawer.tsx` — `Drawer` + лента сообщений + композер с микрофоном. На нём построены обе чат-панели, так что различаются они только тем, кто отвечает.
-- `components/ChatPanel.tsx` — чат с AI, Ctrl+Shift+K (глобально) и Ctrl+Shift+J (в проекте). У глобального чата текстовый селектор Gemini / Claude / GPT; проектный получает общий provider из шапки `ProjectPage`, которым пользуются и Git-действия.
+- `components/ChatPanel.tsx` — чат с AI, Ctrl+Shift+K (глобально) и Ctrl+Shift+J (в проекте). У глобального чата текстовый селектор Gemini / Claude / GPT / Antigravity; проектный получает общий provider из шапки `ProjectPage`, которым пользуются и Git-действия.
 - `components/Markdown.tsx` — рендер ответа модели (`react-markdown` + `remark-gfm`), стили — класс `.md-body`. Ответы приходят markdown'ом, поэтому в чат-панелях текст модели идёт через него, а сообщения пользователя и ошибки — как есть.
 - `hooks/useDrawer.ts` — состояние выдвижной панели, общее на все: панели делят края экрана, поэтому открытие одной закрывает остальные. Слоты табов задаются `--tab-slot` (шаг = `--tab-height`), ширина — `--drawer-width` на `.drawer-left|right`.
 - `components/MicButton.tsx` — кнопка микрофона: MediaRecorder → `/api/voice/transcribe` → текст в колбэк. Стоит в обеих чат-панелях, в коммит-сообщении, в модалке «With task…» и в тулбаре терминала агента (там надиктованное уходит в его промпт через `session/paste`). **Микрофону нужен secure context** — по http работает только на localhost.
@@ -76,6 +77,11 @@ Electron-оболочка не заменяет Docker: ждёт готовно�
 - Claude Code (`claude`) и opencode (`opencode run --format json -m <provider>/<model> --auto`, поддерживает `--session`/`--continue`) — в контейнере, с инструментами.
 - **Codex CLI** (`@openai/codex`) — третий агент в том же контейнере, с инструментами. Интерактивно `codex` / `codex resume --last`, одноразово `codex exec --json`. Свой id сессии назначить нельзя (в отличие от `claude --session-id`), поэтому платформа его не пишет. Состояние и логин — в `$CODEX_HOME=/home/claude/.codex` (том `codex-home`); дефолтный `config.toml` из `claude-container/codex-config.toml` выключает песочницу и аппрувы — песочница здесь сам контейнер. Авторизация: `OPENAI_API_KEY` в `.env` или `docker exec -it ai-claude codex login`.
 - Gemini — в двух видах: `routes/gemini.ts` (**чистый чат-API без инструментов**, для текст-в/текст-из ролей) и **Gemini CLI** в контейнере (`@google/gemini-cli`, четвёртый интерактивный агент с инструментами). CLI берёт `GEMINI_API_KEY` из окружения контейнера, состояние — в томе `gemini-home`; `gemini-settings.json` в образе гасит первый интерактивный вопрос про авторизацию и тему. Своего `--continue` у него нет, поэтому в проекте кнопка Resume для него не показывается. На текущем ключе генерит **только `gemini-3.1-flash-lite`**.
+- **Antigravity CLI** (`agy`) — пятый агент в том же контейнере, с инструментами. Интерактивно `agy` / `agy --continue`, одноразово `agy -p --output-format json`. **Не npm-пакет:** Google отдаёт только shell-установщик с готовым бинарником, поэтому в `Dockerfile` он ставится через `curl | bash` и переносится в `/usr/local/bin`; самообновление выключено (`AGY_CLI_DISABLE_AUTO_UPDATE`), иначе агент переписывал бы себя за спиной образа.
+  - **Авторизация — не ключ, а Google-аккаунт:** `docker exec -it ai-claude agy`, открыть напечатанный URL в браузере на хосте и вставить код обратно в терминал. Браузер внутри контейнера (noVNC) для этого не нужен.
+  - **Токен лежит в системном keyring, а не в файле.** Поэтому в образе есть `gnome-keyring` + `dbus-x11`, `entrypoint.sh` поднимает session bus на фиксированном адресе `DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/agy-dbus` и разблокирует keyring. Адрес именно фиксированный: `docker exec` наследует окружение *образа*, а не entrypoint'а, поэтому случайный адрес от `dbus-launch` был бы не виден тем самым шеллам, которые и запускают `agy`. Сам keyring — на томе `agy-keyring`, так что логин переживает пересборку.
+  - Настройки — `~/.gemini/antigravity-cli/settings.json`, то есть **внутри того же тома `gemini-home`**, что и у Gemini CLI. Сид (`claude-container/antigravity-settings.json`) разрешает `command(git)`: в headless-режиме спросить разрешение не у кого, а то, что требует аппрува, молча «мягко отказывается».
+  - Набор моделей зависит от плана аккаунта (на бесплатном — одна, на Google AI Pro — фронтирные, включая Claude Sonnet/Opus 5.5), поэтому платформа его **спрашивает у CLI**, а не хранит списком. `GEMINI_API_KEY` ему не нужен и не используется: для работы по ключу нужна отдельная настройка `modelProvider`, и тогда биллинг уходит на API мимо плана.
 - **Тема opencode** задана в `claude-container/opencode.json` (`tokyonight`): дефолтная тема берёт цвета из терминала и на почти чёрном фоне веб-терминала половина её интерфейса сливается. Конфиг лежит в томе, поэтому старым установкам тему домешивает `entrypoint.sh` — но только если она не выбрана вручную.
 - **DashScope (Qwen)** — штатный провайдер opencode, настроенный в `claude-container/opencode.json` (`dashscope/qwen-max`). Ключ задаётся через `DASHSCOPE_API_KEY` в `.env`. Доступен в opencode через `/models` (интерактивно) и через `delegate.mjs dashscope` (CLI).
 - Дефолтная модель при новой разработке — самая свежая Claude (Opus 4.8 / Fable 5).
@@ -93,8 +99,17 @@ node scripts/delegate.mjs <project> deepseek "точное ТЗ"              # 
 node scripts/delegate.mjs <project> dashscope "точное ТЗ"              # opencode → dashscope/qwen-max
 node scripts/delegate.mjs <project> opencode:<provider/model> - < тз.md   # промпт «-» = stdin, для больших ТЗ
 node scripts/delegate.mjs <project> codex[:<model>] "точное ТЗ"        # codex exec, с инструментами, в контейнере
+node scripts/delegate.mjs <project> agy[:<model>] "точное ТЗ"          # antigravity, с инструментами, в контейнере
 node scripts/delegate.mjs <project> gemini "суммаризируй: …"          # текст-в/текст-из, без инструментов, ~бесплатно
 ```
 
-Нужен запущенный контейнер `ai-claude` (deepseek/dashscope/opencode) или бэкенд платформы (gemini).
+Скрипт работает **и с хоста, и изнутри `ai-claude`** — то есть им может пользоваться и сам
+агент платформы, чтобы скинуть механику Codex'у (по подписке ChatGPT, логин в томе `codex-home`)
+или дешёвой модели. Место запуска определяется по `/.dockerenv` (переопределяется
+`DELEGATE_IN_CONTAINER`): снаружи команда едет через `docker exec`, внутри запускается напрямую,
+потому что `/var/run/docker.sock` смонтирован **только в `backend`**, а сами CLI и так лежат
+в том же контейнере. Единственное исключение — цель `gemini`: она ходит в бэкенд по HTTP, а он
+в другой docker-сети (`app-net` против `proxy-net`, который агент делит с прокси-гейтвеем),
+поэтому изнутри недостижим — там для дешёвого текста есть `gemini -p`.
+
 Результат deepseek/dashscope — черновик: diff и тесты после него проверяет делегировавший.

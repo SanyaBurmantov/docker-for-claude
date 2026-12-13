@@ -1,14 +1,21 @@
 import { runEngine, type EngineHandlers, type EngineQuery, type ExecutorRef } from './engines';
 
-export const AI_PROVIDERS = ['claude', 'opencode', 'codex', 'gemini'] as const;
+export const AI_PROVIDERS = ['claude', 'opencode', 'codex', 'gemini', 'antigravity'] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
-const METERED_PROVIDERS = ['claude', 'codex', 'gemini'] as const;
+/**
+ * Antigravity sits above the bare Gemini API because it answers with tools and on a
+ * Google plan's own quota, while `routes/gemini.ts` is text-only and capped by the
+ * API key's free tier. It stays below Codex so that the chain an existing selection
+ * produces only grows at the end, never reorders.
+ */
+const METERED_PROVIDERS = ['claude', 'codex', 'antigravity', 'gemini'] as const;
 
 const PROVIDER_LABEL: Record<AiProvider, string> = {
   claude: 'Claude',
   codex: 'Codex',
   gemini: 'Gemini',
   opencode: 'OpenCode',
+  antigravity: 'Antigravity',
 };
 
 export function parseAiProvider(value: unknown, fallback: AiProvider = 'claude'): AiProvider | null {

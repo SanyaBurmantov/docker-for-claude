@@ -38,7 +38,7 @@ Claude Container    Browser Container
 | Сервис | Назначение |
 |--------|-----------|
 | `proxy-gateway` | redsocks + iptables, принудительное проксирование + kill switch |
-| `claude-container` | Claude Code CLI + opencode + Codex CLI + Node.js 22 + Git |
+| `claude-container` | Claude Code CLI + opencode + Codex CLI + Gemini CLI + Antigravity CLI + Node.js 22 + Git |
 | `browser-container` | Firefox + XFCE + noVNC (для OAuth авторизации Claude) |
 | `backend` | Express API + WebSocket терминал + Docker управление |
 | `frontend` | React SPA (Nginx) — дашборд, терминал, diff, файлы, git |
@@ -71,6 +71,27 @@ docker compose up -d
 **http://localhost:9901** — рабочий стол XFCE с Firefox внутри контейнера.
 
 Запустите Firefox через иконку на рабочем столе, выполните `claude` в терминале и пройдите OAuth. Токен сохранится в volume `claude-auth`.
+
+### 5. Авторизация Antigravity (необязательно)
+
+Antigravity CLI (`agy`) — пятый агент, он ходит не по API-ключу, а по вашему Google-аккаунту.
+Браузер внутри контейнера для него не нужен:
+
+```bash
+docker exec -it ai-claude agy
+```
+
+CLI напечатает ссылку — откройте её в браузере **на хосте**, войдите в Google, скопируйте
+показанный код и вставьте обратно в терминал. Логин сохранится в volume `agy-keyring` и
+переживёт пересборку.
+
+Работает и без подписки: на бесплатном плане доступна одна модель с недельной квотой.
+Подписка Google AI Pro открывает фронтирные модели (включая Claude Sonnet/Opus 5.5) —
+какие именно, платформа спрашивает у самого CLI, так что истёкшая подписка просто сузит
+список, а не сломает агента. Остаток квоты видно по `docker exec -it ai-claude agy usage`.
+
+> Подписка Google AI Pro **не** повышает лимиты `GEMINI_API_KEY` — это разные биллинги.
+> Панель Gemini и голосовые функции как работали по ключу бесплатного тира, так и работают.
 
 ### Desktop-окно и Voice Helper
 

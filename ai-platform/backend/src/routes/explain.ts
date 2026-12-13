@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { isValidProjectName } from '../services/projectService';
 import { READ_ONLY_TOOLS, NO_TOOLS } from '../services/claudeQuery';
-import { parseAiProvider, runEngineWithFallback } from '../services/providerFallback';
+import { AI_PROVIDERS, parseAiProvider, runEngineWithFallback } from '../services/providerFallback';
 import { openSse } from '../services/sse';
 
 const router = Router({ mergeParams: true });
@@ -85,7 +85,7 @@ router.post('/', (req: Request<{ id: string }>, res: Response) => {
   }
   const provider = parseAiProvider(rawProvider);
   if (!provider) {
-    res.status(400).json({ error: 'provider must be claude, opencode, codex or gemini' });
+    res.status(400).json({ error: `provider must be one of: ${AI_PROVIDERS.join(', ')}` });
     return;
   }
 
@@ -100,7 +100,11 @@ router.post('/', (req: Request<{ id: string }>, res: Response) => {
       prompt,
       systemPrompt: SYSTEM_PROMPT,
       preferred: provider,
-      models: { claude: MODEL, codex: process.env.CODEX_EXPLAIN_MODEL || '' },
+      models: {
+        claude: MODEL,
+        codex: process.env.CODEX_EXPLAIN_MODEL || '',
+        antigravity: process.env.ANTIGRAVITY_EXPLAIN_MODEL || '',
+      },
       timeoutMs: TIMEOUT_MS,
       // "how" needs to read the project; "what" answers from the selection alone.
       ...(mode === 'how' ? { allowedTools: READ_ONLY_TOOLS } : { disallowedTools: NO_TOOLS }),

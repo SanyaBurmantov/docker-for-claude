@@ -13,6 +13,7 @@ ENV LC_ALL=C.UTF-8
 RUN apt-get update && apt-get install -y \
     curl ca-certificates gnupg sudo git vim tmux \
     xz-utils gosu python3 \
+    gnome-keyring libsecret-1-0 dbus-x11 \
     && rm -rf /var/lib/apt/lists/*
 
 # Node.js 22
@@ -36,6 +37,17 @@ RUN npm install -g @openai/codex
 # authenticates with GEMINI_API_KEY (passed in from .env) and keeps its state in
 # /home/claude/.gemini, a volume like the rest.
 RUN npm install -g @google/gemini-cli
+
+# Antigravity CLI (`agy`): a fifth coding agent. Unlike the four above it is not an
+# npm package — Google ships only a shell installer that drops a prebuilt binary in
+# the installing user's ~/.local/bin, so the binary is moved to /usr/local/bin to be
+# on every user's PATH. Why it is worth a fifth agent: it is the only one besides
+# Claude Code with a streaming one-shot mode (`-p --output-format stream-json`) and
+# a working resume, and on a Google AI Pro subscription it reaches frontier models
+# the API key cannot. Without a subscription it still runs on the free plan's quota.
+RUN curl -fsSL https://antigravity.google/cli/install.sh | bash && \
+    install -m 755 "$(find /root/.local/bin /usr/local/bin ~/.local/bin -name agy -type f 2>/dev/null | head -1)" /usr/local/bin/agy && \
+    agy --version
 
 # /workspace is a bind mount, and a bind mount carries the host's numeric uid/gid
 # straight through: a file written here as uid 0 is root-owned on the host too, and
@@ -68,6 +80,12 @@ RUN chown -R ${HOST_UID}:${HOST_GID} /home/claude/.config
 # so a copy made at build time would be hidden by the mount on every start.
 COPY gemini-settings.json /etc/skel-gemini-settings.json
 
+# Antigravity keeps its CLI settings under ~/.gemini/antigravity-cli/, i.e. inside
+# the same `gemini-home` volume, so it is seeded by the entrypoint for the same
+# reason. The seed pre-approves git: in headless mode (`-p`) there is nobody to
+# answer an approval prompt, and an action that needs one is silently soft-denied.
+COPY antigravity-settings.json /etc/skel-antigravity-settings.json
+
 # Same trick for Codex: seeds the empty `codex-home` volume on first start.
 RUN mkdir -p /home/claude/.codex
 COPY codex-config.toml /home/claude/.codex/config.toml
@@ -90,5 +108,15 @@ ENV CLAUDE_CONFIG_DIR=/home/claude/.claude
 # the default location, but naming it explicitly makes the volume mount obvious
 # and carries into `docker exec`, hence into the tmux server the backend starts.
 ENV CODEX_HOME=/home/claude/.codex
+
+# The Antigravity binary lives in /usr/local/bin, which belongs to root, so its
+# self-updater could not replace it anyway — and an agent that rewrites itself
+# behind the image's back is not what a reproducible build wants.
+ENV AGY_CLI_DISABLE_AUTO_UPDATE=true
+
+# A fixed session-bus address, because `docker exec` inherits the image environment
+# and nothing else: the entrypoint starts the bus here so that every later shell —
+# the tmux server the backend spawns included — can reach the keyring `agy` logs in to.
+ENV DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/agy-dbus
 
 ENTRYPOINT ["/entrypoint.sh"]

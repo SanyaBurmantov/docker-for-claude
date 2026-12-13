@@ -59,8 +59,12 @@ services:
       - opencode-config:/home/claude/.config/opencode
       # Codex keeps auth.json, config.toml and sessions/ in one directory.
       - codex-home:/home/claude/.codex
-      # Gemini CLI keeps settings.json and its chat history here.
+      # Gemini CLI keeps settings.json and its chat history here. Antigravity CLI
+      # puts its own settings.json in antigravity-cli/ under the same directory.
       - gemini-home:/home/claude/.gemini
+      # Antigravity signs in to the OS keyring rather than to a config file, so this
+      # is where its account login survives a rebuild (see claude-container/entrypoint.sh).
+      - agy-keyring:/home/claude/.local/share/keyrings
       # Screenshots the user uploads in the web UI. Read-only: the agent opens them,
       # the backend is the only writer.
       - screenshots:/screenshots:ro
@@ -166,6 +170,8 @@ volumes:
   codex-home:
     driver: local
   gemini-home:
+    driver: local
+  agy-keyring:
     driver: local
   platform-data:
     driver: local
