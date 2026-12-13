@@ -132,6 +132,8 @@ function createProfile(p) {
       fs.mkdirSync(root + '/' + name, { recursive:true });
       fs.symlinkSync(root + '/' + name, staging + '/' + name);
     }
+    // Общие положения: the root's CLAUDE.md is itself a link (see entrypoint.sh).
+    if (fs.existsSync(root + '/CLAUDE.md')) fs.symlinkSync(root + '/CLAUDE.md', staging + '/CLAUDE.md');
     writeJson(staging + '/name.json', {id:p.id,name:p.name,accountId:p.accountId || null,autoSaved:p.autoSaved === true});
     fs.renameSync(staging, dest);
   } catch (err) { fs.rmSync(staging, {recursive:true,force:true}); throw err; }

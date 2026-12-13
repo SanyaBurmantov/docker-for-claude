@@ -68,6 +68,9 @@ services:
       # Screenshots the user uploads in the web UI. Read-only: the agent opens them,
       # the backend is the only writer.
       - screenshots:/screenshots:ro
+      # Общие положения for every agent in every project (see entrypoint.sh). The
+      # folder, not the file: an editor saving by rename would detach a file mount.
+      - ./agent-instructions:/etc/agent-instructions:ro
     stdin_open: true
     tty: true
     restart: unless-stopped
@@ -111,6 +114,8 @@ services:
       # Favourites, last-opened times and the agent picked per project. Not part
       # of any project, so it must not live in PROJECTS_DIR.
       - platform-data:/data
+      # Общие положения: the backend edits them, the agent container reads them.
+      - ./agent-instructions:/agent-instructions
       - ./claude-token-imports:/run/claude-token-imports:ro
       # Same volume the agent container mounts read-only, so a path the UI shows is
       # a path the agent can open.
