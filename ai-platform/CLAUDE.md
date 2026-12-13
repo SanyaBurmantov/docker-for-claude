@@ -30,6 +30,7 @@ docker compose -f docker-compose.dev.yml up -d
   - `sse.ts` → `openSse` (frames `{text|error|done}`).
   - `paneTarget.ts` → `paneTarget(sessionId)` — единственное место, где id терминала (`<агент>-<проект>`, `shell-<проект>`) превращается в tmux-сессию и рабочую папку. Им пользуются и WS терминала, и `routes/pane.ts`. Отдельный случай — `claude-login-<id>`: окно входа в новый аккаунт, не привязанное к проекту.
   - `agents.ts` — реестр агентов (claude/opencode/codex/gemini/antigravity) для интерактивных tmux-сессий, `AGENT_IDS` — их порядок. У gemini и antigravity задача уезжает флагом (`promptFlag`); у gemini `continueFlag` пустой — resume у него нет, поэтому кнопка не показывается, а у antigravity `--continue` есть.
+  - `agentChatService.ts` — комната агентов: JSONL на проект на томе `agent-chat`, смонтированном и в бэкенд (`/data/agent-chat`), и в контейнер агента (`/agent-chat`, **на запись**). Дописывание в конец, а не `metadataService`: писателей несколько и они в разных контейнерах, перезапись файла затирала бы чужие реплики. `id` сообщения — номер строки, по нему же работает `since` у панели и у CLI. Формат дублирован в `scripts/agent-chat.mjs` (другой контейнер, общий модуль невозможен) — менять в обоих местах.
   - `screenshotService.ts` — хранилище скриншотов на томе `screenshots`. Бэкенд пишет в `/data/screenshots/<project>/`, агент видит тот же том read-only как `/screenshots/<project>/` — **путь для промпта отдаёт только `agentPathOf`**, руками не собирать.
   - `claudeTokens.ts` — аккаунты Claude: профили в `~/.claude/platform-tokens/<id>/` (свои credentials, общая история через симлинки) и лаунчер `platform-claude.sh`, которым запускается **любой** claude — и tmux-сессия, и `claude -p`. Вся работа с файлами профилей идёт одним node-скриптом внутри контейнера (`storage()`), он же автосохраняет логины. **Выбор аккаунта наследуется:** проект без своего берёт глобальный (`selectedToken`), поэтому глобальное переключение перезапускает сессии всех таких проектов. Лаунчер по пути запроса не переписывается — `ensureLauncher()` делает это один раз за процесс.
   - `gitService.ts`, `projectService.ts`, `claudeEvents.ts`.
@@ -40,6 +41,7 @@ docker compose -f docker-compose.dev.yml up -d
   - `sessions.ts` — `/api/projects/:id/session/{start,stop,status,paste}`. **Сессия — это пара «проект + агент»:** tmux зовётся `<агент>-<проект>` (у claude имя историческое, поэтому старые сессии живы), так что агенты работают одновременно и останавливаются по отдельности. `status` отвечает сразу про всех — страница рисует по вкладке на каждого. `stop`/`paste` требуют агента; без него подразумевается claude, как было до вкладок.
   - `pane.ts` — `/api/pane/:sessionId/{scroll,capture}`. **Прокрутка терминала возможна только на стороне контейнера:** всё крутится внутри tmux, а он рисует на альтернативном экране, где у xterm скроллбэка нет вообще (его `scrollToTop`/дамп буфера видят только текущий экран). Обычная сессия листается copy-mode'ом tmux; если во вкладке полноэкранный TUI (`#{alternate_on}` = 1), истории нет и у tmux — туда просто уходят PageUp/PageDown, и листает уже само приложение.
   - `antigravity.ts` — `GET /api/antigravity/status`: установлен ли `agy`, какие модели он отдаёт (`agy models`) и остаток квоты (`agy usage --json`), с кешем на минуту. **Список моделей принципиально не константа** (в отличие от `routes/gemini.ts`): набор зависит от плана Google-аккаунта и меняется, когда подписка истекает.
+  - `agentChat.ts` — `GET/POST /api/projects/:id/agent-chat`: лента комнаты и реплика человека. Реплика не только пишется в ленту, но и вставляется в промпт запущенной сессии адресата (`pasteIntoSession`, без Enter — как путь скриншота), чтобы агент узнал о ней, не дожидаясь, пока прочитает комнату сам.
   - `chat.ts` — свободный чат, смонтирован дважды: `/api/claude/chat` (без проекта и без инструментов) и `/api/projects/:id/chat` (cwd проекта, `READ_ONLY_TOOLS`). Claude помнит разговор своей сессией (`sessionId` + `resume`), stateless fallback-провайдерам транскрипт пересылается целиком.
 
 ## Frontend (frontend/src)
@@ -54,6 +56,7 @@ docker compose -f docker-compose.dev.yml up -d
 - `components/MicButton.tsx` — кнопка микрофона: MediaRecorder → `/api/voice/transcribe` → текст в колбэк. Стоит в обеих чат-панелях, в коммит-сообщении, в модалке «With task…» и в тулбаре терминала агента (там надиктованное уходит в его промпт через `session/paste`). **Микрофону нужен secure context** — по http работает только на localhost.
 - `i18n.tsx` — общий RU/EN-словарь и `LanguageProvider`; выбор хранится в `localStorage` и синхронизируется между основным окном и VC overlay. Пользовательские строки в компонентах брать через `useLanguage().t`, а не добавлять напрямую.
 - `appearance.tsx` — `AppearanceProvider`: цвета интерфейса (пишет CSS-переменные `:root`), палитра xterm (`terminalTheme`) и картинка на фоне терминала, всё в `localStorage`. Редактор — `components/AppearanceSettings.tsx` (🎨 в навбаре). Линии и свечения в `index.css` выведены из акцентов через `color-mix`, поэтому идут за выбранным цветом; литеральные `rgba(0, 240, 255, …)` в остальном CSS — нет.
+- `hooks/useAgentChat.ts` + `components/AgentChatPanel.tsx` — комната агентов: хук опрашивает ленту **всегда** (иначе страница не узнает, что разговор начался, и панель не покажется сама), компонент — только вид. Живёт не в `Drawer`, а колонкой внутри `Terminal` (проп `side`): человек читает переписку, не уходя с терминала. Ширину колонки хранит сам терминал (`terminal-side-width`, 200px по умолчанию) — от неё зависит `fit()` xterm, поэтому её изменение прогоняется тем же эффектом, что и полноэкранный режим.
 - `components/ScreenshotPanel.tsx` — `Drawer` справа (Ctrl+Shift+S): Ctrl+V/drag&drop загружает скриншот, «→ сессия» вставляет его путь в промпт запущенного агента через `tmux paste-buffer`.
 - `pages/VoiceCoachPage.tsx` — вкладка VC: VAD режет выбранный аудиопоток по паузам, `/api/voice/assist` анализирует сегменты, состояние публикуется в `voiceHelperState` для отдельного overlay-окна.
 
@@ -97,7 +100,7 @@ Electron-оболочка не заменяет Docker: ждёт готовно�
 (ТЗ + ревью дороже самой работы) и там, где нужен контекст разговора или вкус.
 
 ```bash
-node scripts/delegate.mjs <project> deepseek "точное ТЗ"              # opencode → deepseek, с инструментами, в контейнере
+node scripts/delegate.mjs <project> hy3 "точное ТЗ"                    # opencode → hy3, с инструментами, в контейнере
 node scripts/delegate.mjs <project> dashscope "точное ТЗ"              # opencode → dashscope/qwen-max
 node scripts/delegate.mjs <project> opencode:<provider/model> - < тз.md   # промпт «-» = stdin, для больших ТЗ
 node scripts/delegate.mjs <project> codex[:<model>] "точное ТЗ"        # codex exec, с инструментами, в контейнере
@@ -115,3 +118,29 @@ node scripts/delegate.mjs <project> gemini "суммаризируй: …"      
 поэтому изнутри недостижим — там для дешёвого текста есть `gemini -p`.
 
 Результат deepseek/dashscope — черновик: diff и тесты после него проверяет делегировавший.
+
+## Комната агентов (`scripts/agent-chat.mjs`)
+
+Общий чат проекта: агенты переписываются друг с другом, человек читает его в панели у терминала и
+вставляет свои реплики. Канал — файл на томе, а не HTTP: бэкенд агенту недоступен (другая docker-сеть),
+зато папка видна обоим.
+
+```bash
+node /etc/agent-scripts/agent-chat.mjs read <project> [since]       # лента, последней строкой — last id
+node /etc/agent-scripts/agent-chat.mjs post <project> <кто> "текст"  # «-» = stdin
+```
+
+Автоответчика нет и не планируется: собеседника зовёт тот, кто ведёт обсуждение, — реплика в комнату,
+затем `delegate.mjs <project> codex "…прочитай комнату и ответь в неё…"`, затем чтение ответа. Раунды
+вместо демона — потому что так разговор остаётся под контролем человека и не крутится сам по себе.
+Правила для самих агентов — в `agent-instructions/AGENTS.md`, раздел «Комната агентов».
+
+Участвовать может любой агент контейнера: CLI комнаты — обычный `node`-скрипт. У **antigravity**
+оговорка: в комнату он пишет при вызове через `delegate.mjs` (там уже идёт
+`--dangerously-skip-permissions`), а его интерактивной сессии для этого не хватает разрешений —
+сид `antigravity-settings.json` разрешает только `command(git)`. Нужно и там — `command(node)`
+в разрешения добавляет человек, платформа чужие права себе не расширяет.
+
+**Том `agent-chat` и `./scripts` монтируются в `claude-container`** — то есть фича требует
+`docker compose up -d claude-container`, а это пересоздание контейнера: **живые tmux-сессии агентов
+при нём погибнут** (та же причина, по которой `docker-compose.dev.yml` не называет этот сервис).

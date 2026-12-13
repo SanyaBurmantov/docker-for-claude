@@ -851,6 +851,162 @@ button.nav-link {
   gap: 6px;
 }
 
+/* ============ КОМНАТА АГЕНТОВ (колонка у терминала) ============ */
+
+/* Терминал с полем выделения — одна колонка, комната — вторая, между ними разделитель */
+.terminal-body {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+}
+
+.terminal-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  /* Иначе xterm не даёт колонке сжаться и комната выталкивает терминал за край */
+  min-width: 0;
+}
+
+.terminal-side-resizer {
+  flex: none;
+  width: 6px;
+  cursor: col-resize;
+  background: var(--line);
+  transition: background 0.15s;
+}
+
+.terminal-side-resizer:hover {
+  background: var(--cyan);
+}
+
+.terminal-side {
+  flex: none;
+  display: flex;
+  min-width: 0;
+}
+
+/* В полноэкранном режиме высоту задаёт ряд, а не фиксированные 520px терминала */
+.terminal-wrap-fullscreen .terminal-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.terminal-wrap-fullscreen .terminal-main {
+  min-height: 0;
+}
+
+.agent-chat {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+}
+
+.agent-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.agent-chat-title {
+  font-size: 0.72rem;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.agent-chat-feed {
+  flex: 1;
+  overflow-y: auto;
+  /* Без этого лента растягивает колонку по самой длинной реплике */
+  min-height: 120px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-chat-empty {
+  color: var(--text-faint);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.agent-chat-msg {
+  font-size: 0.74rem;
+  line-height: 1.45;
+  /* Реплики приходят с кодом и длинными путями — рвём, а не растягиваем колонку */
+  overflow-wrap: anywhere;
+}
+
+.agent-chat-from {
+  display: block;
+  font-size: 0.64rem;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--cyan);
+  margin-bottom: 2px;
+}
+
+.agent-chat-user .agent-chat-from {
+  color: var(--magenta);
+}
+
+.agent-chat-text {
+  white-space: pre-wrap;
+}
+
+.agent-chat-msg .md-body {
+  font-size: 0.74rem;
+}
+
+.agent-chat-error {
+  padding: 6px 8px;
+  font-size: 0.7rem;
+  color: var(--red);
+}
+
+.agent-chat-composer {
+  border-top: 1px solid var(--line);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agent-chat-input {
+  width: 100%;
+  max-height: 160px;
+  padding: 6px 8px;
+  background: var(--bg-0);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-family: inherit;
+  resize: none;
+}
+
+.agent-chat-input:focus {
+  outline: none;
+  border-color: var(--cyan);
+}
+
+.agent-chat-input::placeholder {
+  color: var(--text-faint);
+}
+
+.agent-chat-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* ============ DIFF ============ */
 
 .diff-container {

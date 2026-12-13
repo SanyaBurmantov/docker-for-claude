@@ -71,6 +71,12 @@ services:
       # Общие положения for every agent in every project (see entrypoint.sh). The
       # folder, not the file: an editor saving by rename would detach a file mount.
       - ./agent-instructions:/etc/agent-instructions:ro
+      # Комната, в которой агенты переписываются между собой и с человеком. В отличие
+      # от скриншотов — на запись: это их общий канал, и пишут в него все участники.
+      - agent-chat:/agent-chat
+      # CLI этой комнаты (scripts/agent-chat.mjs). Папка, а не файл, по той же причине,
+      # что и выше. Бэкенд подсказывает агенту ровно этот путь.
+      - ./scripts:/etc/agent-scripts:ro
     stdin_open: true
     tty: true
     restart: unless-stopped
@@ -120,6 +126,9 @@ services:
       # Same volume the agent container mounts read-only, so a path the UI shows is
       # a path the agent can open.
       - screenshots:/data/screenshots
+      # The agents' chat room: the backend appends the human's lines, the agents
+      # append theirs from the other side of the same volume.
+      - agent-chat:/data/agent-chat
     environment:
       - PORT=3000
       - CLAUDE_CONTAINER=ai-claude
@@ -181,6 +190,8 @@ volumes:
   platform-data:
     driver: local
   screenshots:
+    driver: local
+  agent-chat:
     driver: local
   browser-profile:
     driver: local

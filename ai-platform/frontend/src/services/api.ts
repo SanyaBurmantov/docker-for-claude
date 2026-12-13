@@ -628,6 +628,34 @@ export function screenshotUrl(id: string, name: string): string {
   return `/api/projects/${id}/screenshots/${encodeURIComponent(name)}/raw`
 }
 
+/** Реплика в комнате агентов: `from` — `user` или имя агента (`claude`, `codex`…). */
+export interface AgentChatMessage {
+  id: number
+  ts: string
+  from: string
+  text: string
+}
+
+/** `since` — id, после которого читать: лента только дописывается, прежние id не едут. */
+export function fetchAgentChat(
+  id: string,
+  since = 0
+): Promise<{ messages: AgentChatMessage[]; lastId: number }> {
+  return request(`/api/projects/${id}/agent-chat?since=${since}`)
+}
+
+/** Пишет реплику человека и вставляет её в промпт запущенной сессии этого агента. */
+export function postAgentChat(
+  id: string,
+  text: string,
+  agent: AgentId
+): Promise<{ message: AgentChatMessage; notified: boolean }> {
+  return request(`/api/projects/${id}/agent-chat`, {
+    method: 'POST',
+    body: JSON.stringify({ text, agent }),
+  })
+}
+
 export interface ClaudeToken {
   id: string
   name: string

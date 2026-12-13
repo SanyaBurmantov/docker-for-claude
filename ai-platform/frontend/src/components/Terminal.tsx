@@ -10,6 +10,10 @@ import { useLanguage } from '../i18n'
 import { terminalTheme, useAppearance } from '../appearance'
 import 'xterm/css/xterm.css'
 
+/** Пределы ширины боковой колонки: уже — не читается, шире — терминалу нечем дышать. */
+const SIDE_MIN = 120
+const SIDE_MAX = 800
+
 /** Подсветка всех совпадений + отметки на overview ruler; цвета — в тон стандартной теме терминала. */
 const SEARCH_OPTIONS = {
   decorations: {
@@ -38,6 +42,9 @@ interface TerminalProps {
   /** Чей это терминал — вкладок теперь по одной на агента, и подпись у каждой своя. */
   label?: string
   searchExtra?: ReactNode
+  /** Колонка справа от терминала во всю его высоту — там живёт комната агентов.
+   *  Ширину тянет человек, поэтому её хранит сам терминал: от неё зависит `fit()`. */
+  side?: ReactNode
 }
 
 export default function Terminal({
@@ -48,6 +55,7 @@ export default function Terminal({
   fullscreenExtra,
   label = 'Claude AI',
   searchExtra,
+  side,
 }: TerminalProps) {
   const { t } = useLanguage()
   const { appearance } = useAppearance()
@@ -69,6 +77,10 @@ export default function Terminal({
   const [fontSize, setFontSize] = useState(() => {
     const saved = Number(localStorage.getItem('terminal-font-size'))
     return saved >= 8 && saved <= 24 ? saved : 13
+  })
+  const [sideWidth, setSideWidth] = useState(() => {
+    const saved = Number(localStorage.getItem('terminal-side-width'))
+    return saved >= SIDE_MIN && saved <= SIDE_MAX ? saved : 200
   })
 
   const { send, sendResize, isConnected } = useWebSocket(sessionId, (data) => {
@@ -202,6 +214,13 @@ export default function Terminal({
   }, [fullscreen])
 
   useEffect(() => {
+    localStorage.setItem('terminal-side-width', String(sideWidth))
+    fitAddonRef.current?.fit()
+    const term = xtermRef.current
+    if (term) sendResizeRef.current(term.cols, term.rows)
+  }, [sideWidth, side])
+
+  useEffect(() => {
     const term = xtermRef.current
     if (!term) return
     term.options.fontSize = fontSize
@@ -275,6 +294,23 @@ export default function Terminal({
     // Хвост из пустых строк ниже курсора только мешает
     while (lines.length && !lines[lines.length - 1]) lines.pop()
     setClip(lines.join('\n'))
+  }
+
+  /** Тянем разделитель: ширина считается от правого края ряда, а не по смещению курсора,
+   *  иначе панель уезжает от разделителя после первого же промаха на пиксель. */
+  function startSideResize(e: React.MouseEvent) {
+    e.preventDefault()
+    const row = e.currentTarget.parentElement
+    if (!row) return
+    const right = row.getBoundingClientRect().right
+    const onMove = (ev: MouseEvent) =>
+      setSideWidth(Math.min(SIDE_MAX, Math.max(SIDE_MIN, right - ev.clientX)))
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
   }
 
   return (
@@ -361,54 +397,73 @@ export default function Terminal({
           </div>
         </div>
       </div>
-      <div className="terminal-container" ref={containerRef}>
-        {!sessionId && (
-          <div className="terminal-placeholder">
-            {t('terminal.notStarted')}
+      <div className="terminal-body">
+        <div className="terminal-main">
+          <div className="terminal-container" ref={containerRef}>
+            {!sessionId && (
+              <div className="terminal-placeholder">
+                {t('terminal.notStarted')}
+              </div>
+            )}
+            {!atBottom && (
+              <button
+                className="terminal-jump-bottom"
+                title={t('terminal.jumpBottomTitle')}
+                onClick={() => scroll('bottom')}
+              >
+                {t('terminal.jumpBottom')}
+              </button>
+            )}
           </div>
-        )}
-        {!atBottom && (
-          <button
-            className="terminal-jump-bottom"
-            title={t('terminal.jumpBottomTitle')}
-            onClick={() => scroll('bottom')}
-          >
-            {t('terminal.jumpBottom')}
-          </button>
-        )}
-      </div>
 
-      <div className="terminal-clip">
-        <textarea
-          className="terminal-clip-field"
-          placeholder={t('terminal.clipPlaceholder')}
-          value={clip}
-          onChange={(e) => setClip(e.target.value)}
-        />
-        <div className="terminal-clip-actions">
-          {projectId && (
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={pullTmuxBuffer}
-              title={t('terminal.tmuxBufferTitle')}
-            >
-              {t('terminal.tmuxBuffer')}
-            </button>
-          )}
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={pullCapture}
-            title={t('terminal.allOutputTitle')}
-          >
-            {t('terminal.allOutput')}
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => copyText(clip)} disabled={!clip}>
-            {t('common.copy')}
-          </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => setClip('')} disabled={!clip}>
-            {t('common.clear')}
-          </button>
+          <div className="terminal-clip">
+            <textarea
+              className="terminal-clip-field"
+              placeholder={t('terminal.clipPlaceholder')}
+              value={clip}
+              onChange={(e) => setClip(e.target.value)}
+            />
+            <div className="terminal-clip-actions">
+              {projectId && (
+                <button
+                  className="btn btn-secondary btn-sm"
+                  onClick={pullTmuxBuffer}
+                  title={t('terminal.tmuxBufferTitle')}
+                >
+                  {t('terminal.tmuxBuffer')}
+                </button>
+              )}
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={pullCapture}
+                title={t('terminal.allOutputTitle')}
+              >
+                {t('terminal.allOutput')}
+              </button>
+              <button className="btn btn-secondary btn-sm" onClick={() => copyText(clip)} disabled={!clip}>
+                {t('common.copy')}
+              </button>
+              <button className="btn btn-secondary btn-sm" onClick={() => setClip('')} disabled={!clip}>
+                {t('common.clear')}
+              </button>
+            </div>
+          </div>
         </div>
+
+        {/* Комната агентов: колонка во всю высоту терминала вместе с полем выделения,
+            ширину между ними двигает человек. */}
+        {side && (
+          <>
+            <div
+              className="terminal-side-resizer"
+              onMouseDown={startSideResize}
+              title={t('agentChat.resize')}
+            />
+            <div className="terminal-side" style={{ width: sideWidth }}>
+              {side}
+            </div>
+          </>
+        )}
       </div>
     </div>
   )

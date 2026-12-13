@@ -9,6 +9,7 @@ import { execInContainer, tmuxSessionName } from '../services/dockerService';
 import { AGENT_IDS } from '../services/agents';
 import { getAll, metaFor, remove as removeMeta, update as updateMeta } from '../services/metadataService';
 import { removeAll as removeScreenshots } from '../services/screenshotService';
+import { removeAll as removeAgentChat } from '../services/agentChatService';
 
 const router = Router();
 
@@ -108,6 +109,7 @@ router.delete('/:id', async (req: Request<{ id: string }>, res: Response) => {
     // Otherwise a project recreated under the same name inherits the old pin
     await removeMeta(req.params.id).catch(() => {});
     await removeScreenshots(req.params.id);
+    await removeAgentChat(req.params.id);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: String(err) });

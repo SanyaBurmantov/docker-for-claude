@@ -193,6 +193,16 @@ const ru: Dictionary = {
   'terminal.allOutputTitle': 'Переложить сюда весь вывод панели, включая прокрученный',
   'terminal.allOutput': 'Весь вывод',
 
+  'agentChat.title': 'Комната агентов',
+  'agentChat.toggle': '💬 Комната',
+  'agentChat.toggleTitle': 'Переписка агентов между собой и с вами. Открывается сама, когда в ней появляется реплика.',
+  'agentChat.hide': 'Скрыть комнату',
+  'agentChat.empty': 'Пока пусто. Попросите агента обсудить задачу с другим — переписка появится здесь.',
+  'agentChat.placeholder': 'Реплика в комнату. Enter — отправить, Shift+Enter — перенос. Уйдёт в ленту и в промпт {agent}.',
+  'agentChat.dictate': 'Надиктовать реплику',
+  'agentChat.send': 'Отправить',
+  'agentChat.resize': 'Потяните, чтобы изменить ширину комнаты',
+
   'files.loading': 'Загрузка файлов…',
   'files.discard': 'Отменить несохранённые изменения?',
   'files.loadError': '// Ошибка загрузки содержимого файла',
@@ -621,6 +631,16 @@ const en: Dictionary = {
   'terminal.tmuxBuffer': 'From tmux buffer',
   'terminal.allOutputTitle': 'Copy all panel output here, including scrolled output',
   'terminal.allOutput': 'All output',
+
+  'agentChat.title': 'Agent room',
+  'agentChat.toggle': '💬 Room',
+  'agentChat.toggleTitle': 'Where the agents talk to each other and to you. Opens by itself when a line arrives.',
+  'agentChat.hide': 'Hide the room',
+  'agentChat.empty': 'Empty so far. Ask an agent to discuss a task with another one and their exchange shows up here.',
+  'agentChat.placeholder': 'Your line. Enter sends, Shift+Enter breaks. Goes to the room and into {agent}’s prompt.',
+  'agentChat.dictate': 'Dictate a line',
+  'agentChat.send': 'Send',
+  'agentChat.resize': 'Drag to resize the room',
 
   'files.loading': 'Loading files…',
   'files.discard': 'Discard unsaved changes?',

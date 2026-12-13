@@ -18,6 +18,8 @@ import ChecklistPanel, { TASKS_COPY, FIXES_COPY } from '../components/ChecklistP
 import AutoGrowTextarea from '../components/AutoGrowTextarea'
 import ScreenshotPanel from '../components/ScreenshotPanel'
 import ChatPanel from '../components/ChatPanel'
+import AgentChatPanel from '../components/AgentChatPanel'
+import { useAgentChat } from '../hooks/useAgentChat'
 import MicButton, { appendTo } from '../components/MicButton'
 import Modal, { ConfirmDialog } from '../components/Modal'
 import { useToast } from '../components/Toast'
@@ -86,6 +88,9 @@ export default function ProjectPage() {
   /** Последняя открытая вкладка агента: к ней относятся скриншоты и «обсудить» из чеклистов. */
   const [lastAgent, setLastAgent] = useState<AgentId>(DEFAULT_AGENT)
   const [claudeTerminalVersion, setClaudeTerminalVersion] = useState(0)
+  /** Комната агентов: открывается сама, как только в ней появилась реплика. */
+  const [chatOpen, setChatOpen] = useState(false)
+  const agentChat = useAgentChat(id)
   const [generatingMessage, setGeneratingMessage] = useState(false)
   const [aiProvider, setAiProvider] = useState<AiProvider>(() => {
     if (isAiProvider(activeTab)) return activeTab
@@ -142,6 +147,12 @@ export default function ProjectPage() {
   useEffect(() => {
     if (id) localStorage.setItem(`active-tab-/project/${id}`, activeTab)
   }, [activeTab, id])
+
+  // Разговор начался (агент написал первым) — панель должна показаться сама, иначе
+  // человек узнает о переписке, только если полезет её искать.
+  useEffect(() => {
+    if (agentChat.messages.length) setChatOpen(true)
+  }, [agentChat.messages.length])
 
   useEffect(() => {
     localStorage.setItem('project-ai-provider', aiProvider)
@@ -668,8 +679,28 @@ export default function ProjectPage() {
                 label={label}
                 visible={activeTab === agent}
                 fullscreenExtra={projectToolbar}
+                side={
+                  chatOpen && id ? (
+                    <AgentChatPanel
+                      messages={agentChat.messages}
+                      error={agentChat.error}
+                      agent={agent}
+                      agentLabel={label}
+                      onSend={agentChat.send}
+                      onClose={() => setChatOpen(false)}
+                    />
+                  ) : null
+                }
                 searchExtra={
                   <div className="terminal-session-controls">
+                    <button
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setChatOpen((open) => !open)}
+                      title={t('agentChat.toggleTitle')}
+                    >
+                      {t('agentChat.toggle')}
+                      {agentChat.messages.length > 0 && ` · ${agentChat.messages.length}`}
+                    </button>
                     {live ? (
                       <>
                         {/* Надиктованное уходит в промпт агента, поэтому кнопка живёт у его терминала. */}
