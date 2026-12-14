@@ -51,7 +51,7 @@ router.post('/', async (req: Request<{ id: string }>, res: Response) => {
       CONTAINER_NAME,
       tmuxSessionName(req.params.id, target),
       `[чат #${message.id}] человек: ${message.text.replace(/\s+/g, ' ')} ` +
-        `(вся комната: node ${AGENT_CLI} read ${req.params.id}; ответ: node ${AGENT_CLI} post ${req.params.id} <ты> "…") `
+        `(комната: node ${AGENT_CLI} read ${req.params.id} --last 20; ответ: node ${AGENT_CLI} post ${req.params.id} <ты> "…") `
     );
 
     res.json({ message, notified, room: roomPathOf(req.params.id) });

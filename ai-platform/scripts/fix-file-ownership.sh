@@ -11,8 +11,46 @@
 # образы с вашим uid/gid). Идемпотентен: повторный запуск ничего не ломает.
 #
 # Запускать на хосте, от своего пользователя (не через sudo), из любого каталога.
+#
+# Режим --caches [каталог] — не миграция, а повторяемая починка: только кэши сборки внутри
+# проектов (node_modules/.cache, .nuxt, .output, dist, __pycache__). Их заново создают от
+# root контейнеры самих проектов, а потом `nuxi dev` или vite из worktree падают с EACCES.
+# Стек не останавливает, работает и на хосте, и внутри ai-claude (там sudo без пароля):
+#   scripts/fix-file-ownership.sh --caches                       # все проекты
+#   /etc/agent-scripts/fix-file-ownership.sh --caches /workspace/<проект>
 
 set -euo pipefail
+
+if [ "${1:-}" = "--caches" ]; then
+  if [ -n "${2:-}" ]; then
+    root="$2"
+  elif [ -f /.dockerenv ]; then
+    root=/workspace
+  else
+    root="$(grep -E '^PROJECTS_DIR=' "$(dirname "${BASH_SOURCE[0]}")/../.env" | cut -d= -f2-)"
+  fi
+  [ -d "$root" ] || { echo "ОШИБКА: нет каталога '$root'" >&2; exit 1; }
+  uid="$(id -u)"; gid="$(id -g)"
+
+  # В node_modules не спускаемся: там тысячи пакетных dist/, а кэш сборщика — только .cache.
+  caches=()
+  while IFS= read -r -d '' dir; do
+    if [ "$(basename "$dir")" = node_modules ]; then
+      [ -d "$dir/.cache" ] && caches+=("$dir/.cache")
+    else
+      caches+=("$dir")
+    fi
+  done < <(sudo find "$root" -xdev -name .git -prune -o -type d \
+    \( -name node_modules -o -name .nuxt -o -name .output -o -name dist -o -name __pycache__ \) -prune -print0)
+
+  fixed=0
+  if [ "${#caches[@]}" -gt 0 ]; then
+    fixed="$(sudo find "${caches[@]}" \( ! -uid "$uid" -o ! -gid "$gid" \) -printf '.' | wc -c)"
+    [ "$fixed" -gt 0 ] && sudo find "${caches[@]}" \( ! -uid "$uid" -o ! -gid "$gid" \) -exec chown -h "$uid:$gid" {} +
+  fi
+  echo "Кэшей: ${#caches[@]}, владелец исправлен у $fixed объектов (→ $uid:$gid)."
+  exit 0
+fi
 
 # ── 0. Проверки окружения ────────────────────────────────────────────────────
 

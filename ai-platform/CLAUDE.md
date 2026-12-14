@@ -119,6 +119,16 @@ node scripts/delegate.mjs <project> gemini "суммаризируй: …"      
 
 Результат deepseek/dashscope — черновик: diff и тесты после него проверяет делегировавший.
 
+Флаги `--resume` / `--background` / `--worktree` и `<project> --cleanup` описаны в шапке скрипта и в
+`agent-instructions/AGENTS.md`. Всё проектное состояние — в `/workspace/<project>/.agents/` (общий модуль
+`scripts/project-agents.mjs`: пути, `.gitignore`, проверка на секреты), в самих скриптах о проектах ничего
+нет. Id сессий исполнители себе назначить не дают, поэтому каждый узнаётся после запуска: codex — из шапки
+stderr (`session id:`), opencode — по уникальному `--title` в `opencode session list`, agy — из
+`conversation_id` json-конверта. С хоста скрипт перезапускает сам себя в контейнере (`docker exec … node
+/etc/agent-scripts/delegate.mjs`): `.agents/`, worktree и пути `/workspace/<project>` верны только там.
+WIP-коммит в ветке worktree делается от имени исполнителя — иначе пустая ветка выглядела бы «слитой»,
+и `--cleanup` снёс бы её вместе с работой.
+
 ## Комната агентов (`scripts/agent-chat.mjs`)
 
 Общий чат проекта: агенты переписываются друг с другом, человек читает его в панели у терминала и
@@ -126,9 +136,12 @@ node scripts/delegate.mjs <project> gemini "суммаризируй: …"      
 зато папка видна обоим.
 
 ```bash
-node /etc/agent-scripts/agent-chat.mjs read <project> [since]       # лента, последней строкой — last id
+node /etc/agent-scripts/agent-chat.mjs read <project> [since] [--last N] [--max 3000]  # лента, последней строкой — last id
 node /etc/agent-scripts/agent-chat.mjs post <project> <кто> "текст"  # «-» = stdin
 ```
+
+Реплика длиннее 3000 знаков при `post` целиком уходит в `/workspace/<project>/.agents/room/`, в ленте —
+начало и путь (путь — часть текста, формат строки для бэкенда не меняется); `read` обрезает до `--max`.
 
 Автоответчика нет и не планируется: собеседника зовёт тот, кто ведёт обсуждение, — реплика в комнату,
 затем `delegate.mjs <project> codex "…прочитай комнату и ответь в неё…"`, затем чтение ответа. Раунды
