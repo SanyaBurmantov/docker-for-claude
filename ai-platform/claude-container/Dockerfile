@@ -100,6 +100,9 @@ RUN mkdir -p /home/claude/.codex
 COPY codex-config.toml /home/claude/.codex/config.toml
 RUN chown -R ${HOST_UID}:${HOST_GID} /home/claude/.codex
 
+# Общий конфиг tmux: в нём живут все сессии агентов и шелла (см. комментарии в файле).
+COPY tmux.conf /etc/tmux.conf
+
 COPY scripts/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
